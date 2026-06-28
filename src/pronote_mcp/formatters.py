@@ -74,6 +74,19 @@ def content_to_dict(content) -> dict[str, Any]:
     }
 
 
+def _format_lesson_line(ls: dict) -> str:
+    time_range = f"{(ls['start'] or '')[11:16]}–{(ls['end'] or '')[11:16]}"
+    mark = " ❌" if ls["canceled"] else ""
+    teacher = ls["teachers"][0] if ls["teachers"] else "?"
+    room = ls["room"] or "?"
+    return f"- **{time_range}** {ls['subject']} — {teacher} — `{room}`{mark}"
+
+
+def _format_homework_line(hw: dict) -> str:
+    check = "✅" if hw["done"] else "⏳"
+    return f"- {check} **{hw['due_date']}** [{hw['subject']}] {hw['description'][:200]}"
+
+
 def lessons_to_markdown(lessons: list[dict]) -> str:
     if not lessons:
         return "_No lessons in this period._"
@@ -87,11 +100,7 @@ def lessons_to_markdown(lessons: list[dict]) -> str:
     for day in sorted(by_day):
         parts.append(f"### {day}")
         for ls in sorted(by_day[day], key=lambda x: x["start"] or ""):
-            time_range = f"{(ls['start'] or '')[11:16]}–{(ls['end'] or '')[11:16]}"
-            mark = " ❌" if ls["canceled"] else ""
-            teacher = ls["teachers"][0] if ls["teachers"] else "?"
-            room = ls["room"] or "?"
-            parts.append(f"- **{time_range}** {ls['subject']} — {teacher} — `{room}`{mark}")
+            parts.append(_format_lesson_line(ls))
         parts.append("")
     return "\n".join(parts).strip()
 
@@ -102,10 +111,7 @@ def homework_to_markdown(hws: list[dict]) -> str:
 
     parts = []
     for hw in sorted(hws, key=lambda x: x["due_date"] or ""):
-        check = "✅" if hw["done"] else "⏳"
-        parts.append(
-            f"- {check} **{hw['due_date']}** [{hw['subject']}] {hw['description'][:200]}"
-        )
+        parts.append(_format_homework_line(hw))
     return "\n".join(parts)
 
 
@@ -179,11 +185,7 @@ def today_summary_to_markdown(
     parts.append("### Schedule")
     if lessons:
         for ls in sorted(lessons, key=lambda x: x["start"] or ""):
-            time_range = f"{(ls['start'] or '')[11:16]}–{(ls['end'] or '')[11:16]}"
-            mark = " ❌" if ls["canceled"] else ""
-            teacher = ls["teachers"][0] if ls["teachers"] else "?"
-            room = ls["room"] or "?"
-            parts.append(f"- **{time_range}** {ls['subject']} — {teacher} — `{room}`{mark}")
+            parts.append(_format_lesson_line(ls))
     else:
         parts.append("_No lessons today._")
     parts.append("")
@@ -191,7 +193,7 @@ def today_summary_to_markdown(
     parts.append("### Homework due today & tomorrow")
     if homework:
         for hw in sorted(homework, key=lambda x: x["due_date"] or ""):
-            parts.append(f"- ⏳ **{hw['due_date']}** [{hw['subject']}] {hw['description'][:200]}")
+            parts.append(_format_homework_line(hw))
     else:
         parts.append("_Nothing due._")
     parts.append("")
