@@ -89,4 +89,4 @@ def monlycee_ent(username: str, password: str, pronote_url: str, **_) -> Request
 
     except requests.RequestException as e:
         logger.exception("Network error during ENT auth")
-        raise ENTAuthError(f"Network error during ENT authentication: {type(e).__name__}") from None
+        raise ENTAuthError(f"Network error during ENT authentication: {type(e).__name__}") from e

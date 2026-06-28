@@ -52,7 +52,7 @@ def _login() -> pronotepy.Client:
         raise PronoteAuthError(
             f"Failed to authenticate to Pronote ({type(e).__name__}). "
             f"Check ENT credentials and PRONOTE_URL."
-        ) from None
+        ) from e
 
     if not client.logged_in:
         raise PronoteAuthError("Pronote login completed but client is not logged in.")
@@ -73,7 +73,7 @@ async def get_client() -> pronotepy.Client:
                     logger.info("Reusing cached Pronote session.")
                     return client
                 except Exception:
-                    logger.info("Cached session invalid, re-logging in.")
+                    logger.warning("Cached session invalid, re-logging in.", exc_info=True)
                     _cached = None
 
         client = await asyncio.to_thread(_login)
