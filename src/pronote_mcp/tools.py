@@ -80,6 +80,11 @@ def _find_period(client, period_name: str | None):
             if p_start <= today <= p_end:
                 return p
         except Exception:
+            logger.warning(
+                "Could not parse date range for period '%s', skipping.",
+                getattr(p, "name", "?"),
+                exc_info=True,
+            )
             continue
     return periods[-1]
 
@@ -118,9 +123,9 @@ def register_tools(mcp: FastMCP) -> None:
             return _error_response(str(e))
         except ValueError as e:
             return _error_response(f"Invalid date format (expected YYYY-MM-DD): {e}")
-        except Exception:
+        except Exception as e:
             logger.exception("pronote_get_schedule failed")
-            return _error_response("Internal error. Check server logs.")
+            return _error_response(f"Internal error ({type(e).__name__}). Check server logs.")
 
     @mcp.tool(annotations={"title": "Get Pronote homework", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True})
     async def pronote_get_homework(
@@ -156,9 +161,9 @@ def register_tools(mcp: FastMCP) -> None:
             return _error_response(str(e))
         except ValueError as e:
             return _error_response(f"Invalid date format (expected YYYY-MM-DD): {e}")
-        except Exception:
+        except Exception as e:
             logger.exception("pronote_get_homework failed")
-            return _error_response("Internal error. Check server logs.")
+            return _error_response(f"Internal error ({type(e).__name__}). Check server logs.")
 
     @mcp.tool(annotations={"title": "Get recent Pronote grades", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True})
     async def pronote_get_recent_grades(
@@ -183,12 +188,12 @@ def register_tools(mcp: FastMCP) -> None:
 
         except (PronoteConfigError, PronoteAuthError) as e:
             return _error_response(str(e))
-        except Exception:
+        except Exception as e:
             logger.exception("pronote_get_recent_grades failed")
-            return _error_response("Internal error. Check server logs.")
+            return _error_response(f"Internal error ({type(e).__name__}). Check server logs.")
 
     @mcp.tool(annotations={"title": "Today's summary", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True})
-    async def pronote_get_today_summary() -> str:
+    async def pronote_get_today_summary() -> str | dict:
         """One-shot daily briefing: today's schedule, homework due today and tomorrow,
         and grades received in the last 7 days.
 
@@ -206,9 +211,9 @@ def register_tools(mcp: FastMCP) -> None:
 
         except (PronoteConfigError, PronoteAuthError) as e:
             return _error_response(str(e))
-        except Exception:
+        except Exception as e:
             logger.exception("pronote_get_today_summary failed")
-            return _error_response("Internal error. Check server logs.")
+            return _error_response(f"Internal error ({type(e).__name__}). Check server logs.")
 
     @mcp.tool(annotations={"title": "Get period averages", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True})
     async def pronote_get_period_averages(
@@ -237,9 +242,9 @@ def register_tools(mcp: FastMCP) -> None:
 
         except (PronoteConfigError, PronoteAuthError) as e:
             return _error_response(str(e))
-        except Exception:
+        except Exception as e:
             logger.exception("pronote_get_period_averages failed")
-            return _error_response("Internal error. Check server logs.")
+            return _error_response(f"Internal error ({type(e).__name__}). Check server logs.")
 
     @mcp.tool(annotations={"title": "Get lesson content", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True})
     async def pronote_get_lesson_content(
@@ -267,13 +272,17 @@ def register_tools(mcp: FastMCP) -> None:
             lesson = matching[0]
             lesson_dict = lesson_to_dict(lesson)
 
+            content_failed = False
             try:
                 raw_content = lesson.content
             except Exception:
                 logger.exception("Failed to fetch lesson.content")
                 raw_content = None
+                content_failed = True
 
             content_dict = content_to_dict(raw_content)
+            if content_failed:
+                content_dict["error"] = "Failed to retrieve lesson content from Pronote."
             logger.info("Fetched content for '%s' on %s", lesson.subject.name, d)
 
             if response_format == "json":
@@ -284,6 +293,6 @@ def register_tools(mcp: FastMCP) -> None:
             return _error_response(str(e))
         except ValueError as e:
             return _error_response(f"Invalid date format (expected YYYY-MM-DD): {e}")
-        except Exception:
+        except Exception as e:
             logger.exception("pronote_get_lesson_content failed")
-            return _error_response("Internal error. Check server logs.")
+            return _error_response(f"Internal error ({type(e).__name__}). Check server logs.")

@@ -160,7 +160,9 @@ def lesson_with_content_to_markdown(lesson: dict, content: dict) -> str:
         parts.append("\n**Attachments:**")
         for f in files:
             parts.append(f"- [{f['name']}]({f['url']})")
-    if not any([content.get("description"), content.get("category"), files]):
+    if content.get("error"):
+        parts.append(f"\n⚠️ {content['error']}")
+    elif not any([content.get("description"), content.get("category"), files]):
         parts.append("_No content available for this lesson._")
     return "\n".join(parts)
 

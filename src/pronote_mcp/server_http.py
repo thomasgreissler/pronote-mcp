@@ -163,7 +163,15 @@ def build_app() -> Starlette:
 
 def main() -> None:
     host = os.environ.get("MCP_HTTP_HOST", "127.0.0.1")
-    port = int(os.environ.get("MCP_HTTP_PORT", "8765"))
+    raw_port = os.environ.get("MCP_HTTP_PORT", "8765")
+    try:
+        port = int(raw_port)
+    except ValueError:
+        print(
+            f"FATAL: MCP_HTTP_PORT={raw_port!r} is not a valid integer.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     if host == "0.0.0.0":
         logger.warning("Binding to 0.0.0.0 — make sure you are behind a reverse proxy with HTTPS!")
