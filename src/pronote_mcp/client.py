@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import time
+from urllib.parse import urlparse
 
 import pronotepy
 
@@ -35,10 +36,20 @@ def _require_env(name: str) -> str:
     return val
 
 
+def _validate_pronote_url(url: str) -> str:
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        raise PronoteConfigError(
+            f"PRONOTE_URL must use HTTPS (got {parsed.scheme!r}). "
+            f"Credentials must not be sent over an unencrypted connection."
+        )
+    return url
+
+
 def _login() -> pronotepy.Client:
     username = _require_env("MONLYCEE_USER")
     password = _require_env("MONLYCEE_PASS")
-    pronote_url = _require_env("PRONOTE_URL")
+    pronote_url = _validate_pronote_url(_require_env("PRONOTE_URL"))
 
     try:
         client = pronotepy.Client(
@@ -48,7 +59,7 @@ def _login() -> pronotepy.Client:
             ent=monlycee_ent,
         )
     except Exception as e:
-        logger.exception("Pronote client init failed")
+        logger.error("Pronote client init failed: %s", type(e).__name__)
         raise PronoteAuthError(
             f"Failed to authenticate to Pronote ({type(e).__name__}). "
             f"Check ENT credentials and PRONOTE_URL."
