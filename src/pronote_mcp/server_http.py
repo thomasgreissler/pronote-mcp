@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import time
-from collections import defaultdict
+from collections import OrderedDict
 
 import uvicorn
 from dotenv import load_dotenv
@@ -24,10 +24,9 @@ load_dotenv()
 setup_logging()
 logger = logging.getLogger(__name__)
 
-# Rate-limit settings: lock out an IP for _LOCKOUT_SECONDS after
-# _MAX_FAILURES consecutive auth failures within that window.
 _MAX_FAILURES = 5
 _LOCKOUT_SECONDS = 60
+_MAX_TRACKED_IPS = 4096
 
 
 class BearerAuthMiddleware(BaseHTTPMiddleware):
@@ -36,13 +35,7 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, expected_token: str):
         super().__init__(app)
         self._expected = expected_token.encode("utf-8")
-        # Maps IP → list of monotonic timestamps of recent failures.
-        # Access is safe in a single-process asyncio server (uvicorn default):
-        # all mutations occur in synchronous code between await points so the
-        # event loop never interleaves two dispatches mid-mutation. If the
-        # server is ever scaled to multiple worker processes each process will
-        # maintain its own independent counter, which is acceptable.
-        self._failures: dict[str, list[float]] = defaultdict(list)
+        self._failures: OrderedDict[str, list[float]] = OrderedDict()
 
     def _is_locked_out(self, ip: str) -> bool:
         if ip not in self._failures:
@@ -50,11 +43,18 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         now = time.monotonic()
         cutoff = now - _LOCKOUT_SECONDS
         recent = [t for t in self._failures[ip] if t > cutoff]
+        if not recent:
+            del self._failures[ip]
+            return False
         self._failures[ip] = recent
+        self._failures.move_to_end(ip)
         return len(recent) >= _MAX_FAILURES
 
     def _record_failure(self, ip: str) -> None:
-        self._failures[ip].append(time.monotonic())
+        self._failures.setdefault(ip, []).append(time.monotonic())
+        self._failures.move_to_end(ip)
+        while len(self._failures) > _MAX_TRACKED_IPS:
+            self._failures.popitem(last=False)
 
     def _clear_failures(self, ip: str) -> None:
         self._failures.pop(ip, None)
@@ -161,9 +161,22 @@ def build_app() -> Starlette:
     )
 
 
+def _require_port() -> int:
+    raw = os.environ.get("MCP_HTTP_PORT", "8765").strip()
+    try:
+        port = int(raw)
+    except ValueError:
+        print(f"FATAL: MCP_HTTP_PORT is not a valid integer: {raw!r}", file=sys.stderr)
+        sys.exit(1)
+    if not 1 <= port <= 65535:
+        print(f"FATAL: MCP_HTTP_PORT must be 1-65535, got {port}", file=sys.stderr)
+        sys.exit(1)
+    return port
+
+
 def main() -> None:
     host = os.environ.get("MCP_HTTP_HOST", "127.0.0.1")
-    port = int(os.environ.get("MCP_HTTP_PORT", "8765"))
+    port = _require_port()
 
     if host == "0.0.0.0":
         logger.warning("Binding to 0.0.0.0 — make sure you are behind a reverse proxy with HTTPS!")
